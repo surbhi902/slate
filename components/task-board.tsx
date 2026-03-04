@@ -11,7 +11,7 @@ import {
     TouchSensor,
     useSensor,
     useSensors,
-    closestCorners,
+    closestCenter,
 } from '@dnd-kit/core';
 import { Task, TaskStatus } from '@/lib/types/database';
 import { StatusColumn } from '@/components/status-column';
@@ -71,16 +71,17 @@ export function TaskBoard({ userId }: TaskBoardProps) {
     // Configure sensors for drag-and-drop
     // PointerSensor for mouse interactions
     // TouchSensor for touch interactions
+    // KeyboardSensor for accessibility
     const sensors = useSensors(
         useSensor(PointerSensor, {
             activationConstraint: {
-                distance: 8, // 8px movement required to start drag (prevents accidental drags)
+                distance: 15, // Increased movement required to start drag to prevent accidental misordering on click
             },
         }),
         useSensor(TouchSensor, {
             activationConstraint: {
-                delay: 200, // 200ms hold required for touch (prevents scroll conflicts)
-                tolerance: 5, // 5px movement tolerance during delay
+                delay: 250, // Slightly longer hold required for touch
+                tolerance: 5,
             },
         })
     );
@@ -102,11 +103,10 @@ export function TaskBoard({ userId }: TaskBoardProps) {
 
     // Handle drag over (for visual feedback)
     const handleDragOver = useCallback((event: DragOverEvent) => {
-        // This is where we could add drop indicator logic
-        // For now, we'll keep it simple and handle everything in onDragEnd
+        // Handled in onDragEnd
     }, []);
 
-    // Handle drag end
+    // Handle drag end - uses index-based position from SortableContext
     const handleDragEnd = useCallback(
         async (event: DragEndEvent) => {
             const { active, over } = event;
@@ -115,74 +115,61 @@ export function TaskBoard({ userId }: TaskBoardProps) {
             setActiveTask(null);
 
             // If dropped outside a valid drop zone, do nothing
-            if (!over) {
-                return;
-            }
+            if (!over) return;
 
             const taskId = active.id as string;
+            const overId = over.id as string;
+
+            // No movement
+            if (taskId === overId) return;
+
             const task = tasks.find((t) => t.id === taskId);
+            if (!task) return;
 
-            if (!task) {
-                return;
-            }
-
-            // Determine the new status based on the drop zone
+            // Determine new status from the over item's data
             const overData = over.data.current;
-            const newStatus = overData?.status as TaskStatus | undefined;
+            const newStatus: TaskStatus = overData?.status ?? task.status;
 
-            // If no valid status, do nothing
-            if (!newStatus) {
-                return;
-            }
-
-            // If status didn't change and we're not reordering, do nothing
-            if (newStatus === task.status && over.id === active.id) {
-                return;
-            }
-
-            // Calculate new position
-            // Get all tasks in the target column
-            const targetColumnTasks = tasks
+            // Get all tasks in the destination column sorted by position
+            const columnTasks = tasks
                 .filter((t) => t.status === newStatus)
                 .sort((a, b) => a.position - b.position);
 
+            // Find where the dragged item lands in the destination list 
+            // (over could be a task id or a column id)
             let newPosition: number;
 
-            if (targetColumnTasks.length === 0) {
-                // Empty column - use position 1000
-                newPosition = 1000;
-            } else if (over.id.toString().startsWith('column-')) {
-                // Dropped on the column itself (not on a specific task)
-                // Place at the end of the column
-                const maxPosition = Math.max(...targetColumnTasks.map((t) => t.position));
-                newPosition = maxPosition + 1000;
-            } else {
-                // Dropped on a specific task
-                const overTaskId = over.id as string;
-                const overTask = tasks.find((t) => t.id === overTaskId);
-
-                if (!overTask) {
-                    // Fallback: place at end
-                    const maxPosition = Math.max(...targetColumnTasks.map((t) => t.position));
-                    newPosition = maxPosition + 1000;
+            if (overId.startsWith('column-')) {
+                // Dropped onto an empty column area — place at the end
+                if (columnTasks.length === 0) {
+                    newPosition = 1000;
                 } else {
-                    // Find the position of the task we dropped on
-                    const overIndex = targetColumnTasks.findIndex((t) => t.id === overTaskId);
+                    newPosition = columnTasks[columnTasks.length - 1]!.position + 1000;
+                }
+            } else {
+                // Dropped onto a specific task card
+                // Build the ordered array as it will appear after the drop
+                // Remove the dragged task first
+                const filteredColumn = columnTasks.filter((t) => t.id !== taskId);
+                const overIndex = filteredColumn.findIndex((t) => t.id === overId);
 
-                    if (overIndex === 0) {
-                        // Dropped on first task - place before it
-                        newPosition = overTask.position / 2;
+                if (overIndex === -1) {
+                    // overId not found in column — put at end
+                    newPosition = filteredColumn.length > 0
+                        ? filteredColumn[filteredColumn.length - 1]!.position + 1000
+                        : 1000;
+                } else {
+                    // The dragged item is dropped BEFORE overIndex
+                    // (SortableContext with verticalListSortingStrategy inserts above the hovered item)
+                    const before = filteredColumn[overIndex - 1];
+                    const after = filteredColumn[overIndex]!;
+
+                    if (!before) {
+                        // Inserting at the very top
+                        newPosition = after.position / 2;
                     } else {
-                        // Dropped on a task in the middle or end
-                        // Place between the previous task and this task
-                        const prevTask = targetColumnTasks[overIndex - 1];
-                        if (!prevTask) {
-                            // Fallback: place at end
-                            const maxPosition = Math.max(...targetColumnTasks.map((t) => t.position));
-                            newPosition = maxPosition + 1000;
-                        } else {
-                            newPosition = (prevTask.position + overTask.position) / 2;
-                        }
+                        // Inserting between before and after
+                        newPosition = (before.position + after.position) / 2;
                     }
                 }
             }
@@ -195,7 +182,6 @@ export function TaskBoard({ userId }: TaskBoardProps) {
                     newStatus: newStatus !== task.status ? newStatus : undefined,
                 });
 
-                // Announce the reorder operation
                 if (newStatus !== task.status) {
                     announce(`Task "${task.title}" moved to ${newStatus.replace('-', ' ')}`);
                 } else {
@@ -206,19 +192,7 @@ export function TaskBoard({ userId }: TaskBoardProps) {
             } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : 'Failed to reorder task';
                 announce(`Error: ${errorMessage}`);
-                toast.error(errorMessage, {
-                    action: {
-                        label: 'Retry',
-                        onClick: () => {
-                            // Retry the reorder operation
-                            reorderTaskMutation.mutate({
-                                taskId,
-                                newPosition,
-                                newStatus: newStatus !== task.status ? newStatus : undefined,
-                            });
-                        },
-                    },
-                });
+                toast.error(errorMessage);
             }
         },
         [tasks, reorderTaskMutation, announce]
@@ -337,29 +311,37 @@ export function TaskBoard({ userId }: TaskBoardProps) {
 
             <DndContext
                 sensors={sensors}
-                collisionDetection={closestCorners}
+                collisionDetection={closestCenter}
                 onDragStart={handleDragStart}
                 onDragOver={handleDragOver}
                 onDragEnd={handleDragEnd}
             >
-                <div className="space-y-4 md:space-y-6">
-                    {/* Header with create button - adjusted spacing for mobile */}
-                    <div className="flex items-center justify-between gap-3">
-                        <div>
-                            <h2 className="text-xl md:text-2xl font-semibold">Tasks</h2>
-                            <p className="text-xs md:text-sm text-muted-foreground">
-                                {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'} total
+                <div className="space-y-4 md:space-y-5">
+                    {/* Sleek Header with create button */}
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/50 pb-3 md:pb-4">
+                        <div className="space-y-1">
+                            <h2 className="text-lg md:text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+                                Current Board
+                                <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                                    {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
+                                </span>
+                            </h2>
+                            <p className="text-xs text-muted-foreground">
+                                Manage and track your progress intuitively.
                             </p>
                         </div>
-                        <Button onClick={() => setIsCreateDialogOpen(true)} className="min-h-[44px]">
-                            <Plus className="mr-2 size-4" />
-                            <span className="hidden sm:inline">Create Task</span>
-                            <span className="sm:hidden">Create</span>
+                        <Button
+                            onClick={() => setIsCreateDialogOpen(true)}
+                            className="min-h-[40px] w-full sm:w-auto shadow-sm hover:shadow-md transition-all duration-300"
+                            size="sm"
+                        >
+                            <Plus className="mr-2 h-4 w-4" />
+                            <span>Create Task</span>
                         </Button>
                     </div>
 
                     {/* Status columns - stacked vertically on mobile, side-by-side on desktop */}
-                    <div className="flex flex-col md:grid md:grid-cols-3 gap-4 md:gap-6">
+                    <div className="flex flex-col md:grid md:grid-cols-3 gap-3 md:gap-4">
                         <StatusColumn
                             status="todo"
                             tasks={todoTasks}

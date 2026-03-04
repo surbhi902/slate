@@ -35,25 +35,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={nunitoSans.variable} suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-                  var isDark = darkModeMediaQuery.matches;
-                  if (isDark) {
-                    document.documentElement.classList.add('dark');
-                  } else {
-                    document.documentElement.classList.remove('dark');
-                  }
-                } catch (e) {}
-              })();
-            `,
-          }}
-        />
-      </head>
+      <head />
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

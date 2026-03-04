@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useCallback } from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Task, TaskStatus } from '@/lib/types/database';
 import { TaskCard } from '@/components/task-card';
@@ -154,136 +155,147 @@ export function StatusColumn({ status, tasks, onTaskUpdate, onTaskEdit, onTaskDe
 
     return (
         <div
-            className="flex flex-col h-full"
+            className="flex flex-col h-full bg-muted/20 border border-border/40 rounded-xl p-3 relative transition-all duration-300 hover:shadow-sm"
             role="region"
             aria-label={`${STATUS_LABELS[status]} tasks`}
         >
             {/* Column header - adjusted spacing for mobile */}
-            <div className="mb-3 md:mb-4 pb-2 md:pb-3 border-b">
-                <h2 className="text-base md:text-sm font-semibold">
-                    {STATUS_LABELS[status]}
-                </h2>
-                <p className="text-sm md:text-xs text-muted-foreground mt-1">
-                    {sortedTasks.length} {sortedTasks.length === 1 ? 'task' : 'tasks'}
-                </p>
+            <div className="mb-3 pb-2 border-b border-border/50 flex items-center justify-between">
+                <div className="flex items-center gap-2 relative">
+                    {/* Decorative accent based on status */}
+                    <div className={`absolute -left-3 top-1/2 -translate-y-1/2 w-1.5 h-6 rounded-r-md ${status === 'todo' ? 'bg-primary/60' :
+                        status === 'in-progress' ? 'bg-yellow-500/60' :
+                            'bg-purple-500/60'
+                        }`}></div>
+
+                    <h2 className="text-sm md:text-base font-bold tracking-tight text-foreground">
+                        {STATUS_LABELS[status]}
+                    </h2>
+                </div>
+                <div className="flex items-center justify-center bg-background border shadow-sm rounded-full px-2 py-0.5 text-[0.65rem] font-semibold text-muted-foreground">
+                    {sortedTasks.length}
+                </div>
             </div>
 
             {/* Drop zone for drag-and-drop - adjusted spacing for mobile */}
             <div
                 ref={setNodeRef}
-                className={`flex-1 min-h-[200px] rounded-lg border-2 border-dashed p-3 md:p-4 overflow-auto transition-colors ${isOver
-                    ? 'border-primary bg-primary/5'
-                    : 'border-muted'
+                className={`flex-1 min-h-[200px] rounded-lg border-2 border-dashed p-1.5 overflow-auto transition-all duration-200 ${isOver
+                    ? 'border-primary/50 bg-primary/5 shadow-inner'
+                    : 'border-transparent bg-transparent'
                     }`}
                 data-status={status}
                 role="list"
                 aria-label={`${STATUS_LABELS[status]} task list`}
             >
-                {sortedTasks.length === 0 ? (
-                    <div className="flex items-center justify-center h-32 text-sm text-muted-foreground">
-                        {isOver ? 'Drop here' : 'No tasks yet'}
-                    </div>
-                ) : sortedTasks.length > 50 ? (
-                    // Virtual scrolling for large lists
-                    <div
-                        ref={parentRef}
-                        className="h-full overflow-auto"
-                        style={{ contain: 'strict' }}
-                    >
-                        <div
-                            style={{
-                                height: `${virtualizer.getTotalSize()}px`,
-                                width: '100%',
-                                position: 'relative',
-                            }}
-                        >
-                            {virtualizer.getVirtualItems().map((virtualItem) => {
-                                const task = sortedTasks[virtualItem.index];
-                                const index = virtualItem.index;
-                                if (!task) return null;
-                                return (
-                                    <div
-                                        key={task.id}
-                                        data-index={index}
-                                        ref={virtualizer.measureElement}
-                                        style={{
-                                            position: 'absolute',
-                                            top: 0,
-                                            left: 0,
-                                            width: '100%',
-                                            transform: `translateY(${virtualItem.start}px)`,
-                                        }}
-                                        role="listitem"
-                                    >
-                                        <div className="mb-2 md:mb-3">
-                                            <TaskContextMenu
-                                                task={task}
-                                                onMoveUp={() => handleMoveUp(task.id, index)}
-                                                onMoveDown={() => handleMoveDown(task.id, index)}
-                                                onMoveToStatus={(newStatus) => handleMoveToStatus(task.id, newStatus)}
-                                                canMoveUp={index > 0}
-                                                canMoveDown={index < sortedTasks.length - 1}
-                                            >
-                                                <div
-                                                    ref={(el) => {
-                                                        if (el) {
-                                                            taskRefs.current.set(task.id, el);
-                                                        } else {
-                                                            taskRefs.current.delete(task.id);
-                                                        }
-                                                    }}
-                                                    onKeyDown={(e) => handleKeyDown(e, index)}
-                                                >
-                                                    <TaskCard
-                                                        task={task}
-                                                        onUpdate={(updates) => handleTaskUpdate(task.id, updates)}
-                                                        onEdit={() => onTaskEdit(task)}
-                                                        onDelete={() => handleTaskDelete(task.id)}
-                                                    />
-                                                </div>
-                                            </TaskContextMenu>
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                <SortableContext items={sortedTasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
+                    {sortedTasks.length === 0 ? (
+                        <div className="flex items-center justify-center h-32 text-sm text-muted-foreground">
+                            {isOver ? 'Drop here' : 'No tasks yet'}
                         </div>
-                    </div>
-                ) : (
-                    // Regular rendering for smaller lists - adjusted spacing for mobile
-                    <div className="space-y-2 md:space-y-3">
-                        {sortedTasks.map((task, index) => (
-                            <TaskContextMenu
-                                key={task.id}
-                                task={task}
-                                onMoveUp={() => handleMoveUp(task.id, index)}
-                                onMoveDown={() => handleMoveDown(task.id, index)}
-                                onMoveToStatus={(newStatus) => handleMoveToStatus(task.id, newStatus)}
-                                canMoveUp={index > 0}
-                                canMoveDown={index < sortedTasks.length - 1}
+                    ) : sortedTasks.length > 50 ? (
+                        // Virtual scrolling for large lists
+                        <div
+                            ref={parentRef}
+                            className="h-full overflow-auto"
+                            style={{ contain: 'strict' }}
+                        >
+                            <div
+                                style={{
+                                    height: `${virtualizer.getTotalSize()}px`,
+                                    width: '100%',
+                                    position: 'relative',
+                                }}
                             >
-                                <div
-                                    role="listitem"
-                                    ref={(el) => {
-                                        if (el) {
-                                            taskRefs.current.set(task.id, el);
-                                        } else {
-                                            taskRefs.current.delete(task.id);
-                                        }
-                                    }}
-                                    onKeyDown={(e) => handleKeyDown(e, index)}
+                                {virtualizer.getVirtualItems().map((virtualItem) => {
+                                    const task = sortedTasks[virtualItem.index];
+                                    const index = virtualItem.index;
+                                    if (!task) return null;
+                                    return (
+                                        <div
+                                            key={task.id}
+                                            data-index={index}
+                                            ref={virtualizer.measureElement}
+                                            style={{
+                                                position: 'absolute',
+                                                top: 0,
+                                                left: 0,
+                                                width: '100%',
+                                                transform: `translateY(${virtualItem.start}px)`,
+                                            }}
+                                            role="listitem"
+                                        >
+                                            <div className="mb-2 md:mb-3">
+                                                <TaskContextMenu
+                                                    task={task}
+                                                    onMoveUp={() => handleMoveUp(task.id, index)}
+                                                    onMoveDown={() => handleMoveDown(task.id, index)}
+                                                    onMoveToStatus={(newStatus) => handleMoveToStatus(task.id, newStatus)}
+                                                    canMoveUp={index > 0}
+                                                    canMoveDown={index < sortedTasks.length - 1}
+                                                >
+                                                    <div
+                                                        ref={(el) => {
+                                                            if (el) {
+                                                                taskRefs.current.set(task.id, el);
+                                                            } else {
+                                                                taskRefs.current.delete(task.id);
+                                                            }
+                                                        }}
+                                                        onKeyDown={(e) => handleKeyDown(e, index)}
+                                                    >
+                                                        <TaskCard
+                                                            task={task}
+                                                            onUpdate={(updates) => handleTaskUpdate(task.id, updates)}
+                                                            onEdit={() => onTaskEdit(task)}
+                                                            onDelete={() => handleTaskDelete(task.id)}
+                                                        />
+                                                    </div>
+                                                </TaskContextMenu>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ) : (
+                        // Regular rendering for smaller lists - adjusted spacing for mobile
+                        <div className="space-y-2 md:space-y-3">
+                            {sortedTasks.map((task, index) => (
+                                <TaskContextMenu
+                                    key={task.id}
+                                    task={task}
+                                    onMoveUp={() => handleMoveUp(task.id, index)}
+                                    onMoveDown={() => handleMoveDown(task.id, index)}
+                                    onMoveToStatus={(newStatus) => handleMoveToStatus(task.id, newStatus)}
+                                    canMoveUp={index > 0}
+                                    canMoveDown={index < sortedTasks.length - 1}
                                 >
-                                    <TaskCard
-                                        task={task}
-                                        onUpdate={(updates) => handleTaskUpdate(task.id, updates)}
-                                        onEdit={() => onTaskEdit(task)}
-                                        onDelete={() => handleTaskDelete(task.id)}
-                                    />
-                                </div>
-                            </TaskContextMenu>
-                        ))}
-                    </div>
-                )}
+                                    <div
+                                        role="listitem"
+                                        ref={(el) => {
+                                            if (el) {
+                                                taskRefs.current.set(task.id, el);
+                                            } else {
+                                                taskRefs.current.delete(task.id);
+                                            }
+                                        }}
+                                        onKeyDown={(e) => handleKeyDown(e, index)}
+                                    >
+                                        <TaskCard
+                                            task={task}
+                                            onUpdate={(updates) => handleTaskUpdate(task.id, updates)}
+                                            onEdit={() => onTaskEdit(task)}
+                                            onDelete={() => handleTaskDelete(task.id)}
+                                        />
+                                    </div>
+                                </TaskContextMenu>
+                            ))}
+                        </div>
+                    )}
+                </SortableContext>
             </div>
         </div>
     );
 }
+

@@ -105,12 +105,23 @@ export function userRowToUser(row: UserRow): User {
   };
 }
 
+function decodeHtmlEntities(text: string | null): string | null {
+  if (!text) return text;
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x2F;/ig, '/');
+}
+
 export function taskRowToTask(row: TaskRow): Task {
   return {
     id: row.id,
     userId: row.user_id,
-    title: row.title,
-    description: row.description,
+    title: decodeHtmlEntities(row.title) as string,
+    description: decodeHtmlEntities(row.description),
     status: row.status,
     position: row.position,
     createdAt: new Date(row.created_at),

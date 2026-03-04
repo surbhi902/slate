@@ -1,8 +1,11 @@
 import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
-import { SignInButton } from '@/components/sign-in-button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SiteHeader } from '@/components/landing/site-header';
+import { HeroSection } from '@/components/landing/hero-section';
+import { FeaturesSection } from '@/components/landing/features-section';
+import { CtaSection } from '@/components/landing/cta-section';
+import { SiteFooter } from '@/components/landing/site-footer';
 
 export default async function Page() {
   const session = await getServerSession(authOptions);
@@ -13,23 +16,14 @@ export default async function Page() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-3xl font-bold tracking-tight">
-            Slate
-          </CardTitle>
-          <CardDescription className="text-base">
-            Your intuitive task manager
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground text-center">
-            Sign in with your Google account to get started managing your tasks efficiently.
-          </p>
-          <SignInButton />
-        </CardContent>
-      </Card>
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader />
+      <main className="flex-1">
+        <HeroSection />
+        <FeaturesSection />
+        <CtaSection />
+      </main>
+      <SiteFooter />
     </div>
   );
 }
